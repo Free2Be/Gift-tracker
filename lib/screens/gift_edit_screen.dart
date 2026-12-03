@@ -1,0 +1,435 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../models/models.dart';
+import '../services/upc_lookup.dart';
+import '../state/app_state.dart';
+import '../widgets/common.dart';
+import 'scan_screen.dart';
+
+/// Remembers the last recipient/giver picked so quick-adding is fast.
+class _Last {
+  static String? recipientId;
+  static String? giverId;
+}
+
+class GiftEditScreen extends StatefulWidget {
+  const GiftEditScreen({super.key, required this.gift, this.isNew = false});
+  final Gift gift;
+  final bool isNew;
+
+  /// Opens a blank gift, optionally for a given recipient / status.
+  static Future<void> addNew(BuildContext context,
+      {String? recipientId, GiftStatus status = GiftStatus.idea}) {
+    final state = context.read<AppState>();
+    return Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GiftEditScreen(
+          isNew: true,
+          gift: Gift(
+              id: AppState.newId(),
+              name: '',
+              year: state.year,
+              recipientId: recipientId,
+              status: status),
+        ),
+      ),
+    );
+  }
+
+  @override
+  State<GiftEditScreen> createState() => _GiftEditScreenState();
+}
+
+class _GiftEditScreenState extends State<GiftEditScreen> {
+  final _form = GlobalKey<FormState>();
+  late final Gift g = widget.gift.copy();
+  late final _name = TextEditingController(text: g.name);
+  late final _price = TextEditingController(text: g.price?.toStringAsFixed(2) ?? '');
+  late final _store = TextEditingController(text: g.store ?? '');
+  late final _brand = TextEditingController(text: g.brand ?? '');
+  late final _upc = TextEditingController(text: g.upc ?? '');
+  late final _location = TextEditingController(text: g.location ?? '');
+  late final _tracking = TextEditingController(text: g.trackingNumber ?? '');
+  late final _notes = TextEditingController(text: g.notes ?? '');
+  final _addedPhotos = <String>[];
+  final _removedPhotos = <String>[];
+  bool _lookingUp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isNew) {
+      final state = context.read<AppState>();
+      g.recipientId ??= state.person(_Last.recipientId)?.id;
+      g.giverId ??= state.giver(_Last.giverId)?.id;
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_name, _price, _store, _brand, _upc, _location, _tracking, _notes]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _t(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    final state = context.read<AppState>();
+    g
+      ..name = _name.text.trim()
+      ..price = double.tryParse(_price.text.replaceAll(RegExp(r'[^0-9.]'), ''))
+      ..store = _t(_store)
+      ..brand = _t(_brand)
+      ..upc = _t(_upc)
+      ..location = _t(_location)
+      ..trackingNumber = _t(_tracking)
+      ..notes = _t(_notes);
+    _Last.recipientId = g.recipientId;
+    _Last.giverId = g.giverId;
+    for (final id in _removedPhotos) {
+      await state.deletePhoto(id);
+    }
+    await state.saveGift(g);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _cancel() async {
+    final state = context.read<AppState>();
+    for (final id in _addedPhotos) {
+      await state.deletePhoto(id);
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _addPhoto() async {
+    final bytes = await pickPhoto(context);
+    if (bytes == null || !mounted) return;
+    final id = await context.read<AppState>().addPhoto(bytes);
+    setState(() {
+      g.photoIds.add(id);
+      _addedPhotos.add(id);
+    });
+  }
+
+  Future<void> _scanUpc() async {
+    final code = await ScanScreen.scan(context);
+    if (code == null) return;
+    _upc.text = code;
+    await _lookup();
+  }
+
+  Future<void> _lookup() async {
+    final code = _upc.text.trim();
+    if (code.isEmpty) return;
+    setState(() => _lookingUp = true);
+    final info = await context.read<UpcLookup>().lookup(code);
+    if (!mounted) return;
+    setState(() {
+      _lookingUp = false;
+      if (info == null) return;
+      if (_name.text.trim().isEmpty) _name.text = info.name;
+      if (_brand.text.trim().isEmpty && info.brand != null) _brand.text = info.brand!;
+      if (_price.text.trim().isEmpty && info.price != null) {
+        _price.text = info.price!.toStringAsFixed(2);
+      }
+      if (_store.text.trim().isEmpty && info.store != null) _store.text = info.store!;
+      if (info.imageUrl?.isNotEmpty ?? false) g.imageUrl = info.imageUrl;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(info == null
+            ? 'No product found for $code'
+            : 'Found: ${info.name}')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final giverPaper = state.paper(state.giver(g.giverId)?.paperId);
+    const gap = SizedBox(height: 12);
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancel();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.isNew ? 'New gift' : 'Edit gift'),
+          actions: [
+            TextButton(onPressed: _save, child: const Text('SAVE')),
+          ],
+        ),
+        body: Form(
+          key: _form,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              // Photos
+              SizedBox(
+                height: 96,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    if (g.imageUrl != null)
+                      _PhotoTile(
+                        onRemove: () => setState(() => g.imageUrl = null),
+                        child: Image.network(g.imageUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const Icon(Icons.broken_image)),
+                      ),
+                    for (final id in g.photoIds)
+                      _PhotoTile(
+                        onRemove: () => setState(() {
+                          g.photoIds.remove(id);
+                          _removedPhotos.add(id);
+                        }),
+                        child: StoredPhoto(id),
+                      ),
+                    InkWell(
+                      onTap: _addPhoto,
+                      child: Container(
+                        width: 96,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Theme.of(context).dividerColor),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [Icon(Icons.add_a_photo), Text('Add photo')],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              gap,
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Gift *'),
+                textCapitalization: TextCapitalization.sentences,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'What is the gift?' : null,
+              ),
+              gap,
+              DropdownButtonFormField<String?>(
+                isExpanded: true,
+                initialValue: g.recipientId,
+                decoration: const InputDecoration(labelText: 'For'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Not decided')),
+                  for (final p in state.people)
+                    DropdownMenuItem(
+                        value: p.id,
+                        child: Row(children: [
+                          ColorDot(p.color),
+                          const SizedBox(width: 8),
+                          Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis))
+                        ])),
+                ],
+                onChanged: (v) => setState(() => g.recipientId = v),
+              ),
+              gap,
+              DropdownButtonFormField<String?>(
+                isExpanded: true,
+                initialValue: g.giverId,
+                decoration: const InputDecoration(labelText: 'From'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Not decided')),
+                  for (final gv in state.givers)
+                    DropdownMenuItem(
+                        value: gv.id,
+                        child: Row(children: [
+                          ColorDot(gv.color),
+                          const SizedBox(width: 8),
+                          Flexible(child: Text(gv.name, overflow: TextOverflow.ellipsis))
+                        ])),
+                ],
+                onChanged: (v) => setState(() => g.giverId = v),
+              ),
+              gap,
+              DropdownButtonFormField<GiftStatus>(
+                isExpanded: true,
+                initialValue: g.status,
+                decoration: const InputDecoration(labelText: 'Status'),
+                items: [
+                  for (final s in GiftStatus.values)
+                    DropdownMenuItem(value: s, child: StatusChip(s)),
+                ],
+                onChanged: (v) => setState(() => g.status = v ?? g.status),
+              ),
+              gap,
+              Row(children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _price,
+                    decoration:
+                        const InputDecoration(labelText: 'Price', prefixText: '\$ '),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _store,
+                    decoration: const InputDecoration(labelText: 'Store'),
+                    textCapitalization: TextCapitalization.words,
+                  ),
+                ),
+              ]),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Stocking stuffer'),
+                value: g.stocking,
+                onChanged: (v) => setState(() => g.stocking = v),
+              ),
+              TextFormField(
+                controller: _location,
+                decoration: const InputDecoration(
+                    labelText: 'Hidden where?',
+                    hintText: 'Garage, top shelf',
+                    prefixIcon: Icon(Icons.location_on_outlined)),
+              ),
+              gap,
+              DropdownButtonFormField<String?>(
+                isExpanded: true,
+                initialValue: g.paperId,
+                decoration: const InputDecoration(labelText: 'Wrapping paper'),
+                items: [
+                  DropdownMenuItem(
+                      value: null,
+                      child: Text(
+                          giverPaper == null
+                              ? "Use giver's paper"
+                              : "Use giver's paper (${giverPaper.name})",
+                          overflow: TextOverflow.ellipsis)),
+                  for (final w in state.papers)
+                    DropdownMenuItem(
+                        value: w.id,
+                        child: Row(children: [
+                          WrapSwatch(w, size: 20),
+                          const SizedBox(width: 8),
+                          Flexible(child: Text(w.name, overflow: TextOverflow.ellipsis))
+                        ])),
+                ],
+                onChanged: (v) => setState(() => g.paperId = v),
+              ),
+              const Divider(height: 32),
+              Row(children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _upc,
+                    decoration: const InputDecoration(labelText: 'Barcode (UPC)'),
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+                IconButton(
+                    tooltip: 'Scan',
+                    onPressed: _scanUpc,
+                    icon: const Icon(Icons.qr_code_scanner)),
+                _lookingUp
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2)))
+                    : IconButton(
+                        tooltip: 'Look up',
+                        onPressed: _lookup,
+                        icon: const Icon(Icons.travel_explore)),
+              ]),
+              gap,
+              TextFormField(
+                controller: _brand,
+                decoration: const InputDecoration(labelText: 'Brand'),
+              ),
+              gap,
+              TextFormField(
+                controller: _tracking,
+                decoration: const InputDecoration(
+                    labelText: 'Tracking number',
+                    prefixIcon: Icon(Icons.local_shipping_outlined)),
+              ),
+              gap,
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.event),
+                title: const Text('Return by'),
+                subtitle:
+                    Text(g.returnBy == null ? 'Not set' : dateFmt.format(g.returnBy!)),
+                trailing: g.returnBy == null
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () => setState(() => g.returnBy = null)),
+                onTap: () async {
+                  final now = DateTime.now();
+                  final d = await showDatePicker(
+                    context: context,
+                    initialDate: g.returnBy ?? now.add(const Duration(days: 30)),
+                    firstDate: DateTime(now.year - 1),
+                    lastDate: DateTime(now.year + 2),
+                  );
+                  if (d != null) setState(() => g.returnBy = d);
+                },
+              ),
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: g.year,
+                decoration: const InputDecoration(labelText: 'Christmas'),
+                items: [
+                  for (final y in {...state.years, g.year, state.year + 1}.toList()
+                    ..sort((a, b) => b.compareTo(a)))
+                    DropdownMenuItem(value: y, child: Text('$y')),
+                ],
+                onChanged: (v) => setState(() => g.year = v ?? g.year),
+              ),
+              gap,
+              TextFormField(
+                controller: _notes,
+                decoration: const InputDecoration(labelText: 'Notes'),
+                maxLines: 3,
+                textCapitalization: TextCapitalization.sentences,
+              ),
+              const SizedBox(height: 24),
+              FilledButton(onPressed: _save, child: const Text('Save')),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoTile extends StatelessWidget {
+  const _PhotoTile({required this.child, required this.onRemove});
+  final Widget child;
+  final VoidCallback onRemove;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Stack(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(width: 96, height: 96, child: child),
+          ),
+          Positioned(
+            right: 0,
+            top: 0,
+            child: IconButton.filledTonal(
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              onPressed: onRemove,
+              icon: const Icon(Icons.close),
+            ),
+          ),
+        ]),
+      );
+}
