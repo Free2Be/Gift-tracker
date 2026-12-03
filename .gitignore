@@ -55,3 +55,7 @@ key.properties
 
 # Signing key handed to the owner; never committed
 signing/
+
+# Testing signing key, committed on purpose (see android/key.properties)
+!android/app/testing-release.jks
+!android/key.properties

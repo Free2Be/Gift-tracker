@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Testing signing key, committed on purpose (see key.properties)
+!app/testing-release.jks
+!key.properties

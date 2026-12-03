@@ -101,13 +101,16 @@ plan. Without these steps the app still works, but everything stays on the phone
    already on that phone can be copied in. Phone 2: **Settings → Sharing →
    Join with a code**.
 
-### Optional: stable signing key
+### Signing key
 
-Android only installs an update over an existing app if both were signed with
-the same key. Without a key secret, each CI build is signed with a throwaway
-debug key, so you may need to uninstall before installing a new build. Shared
-household data lives in Firebase and survives that; phone-only data does not.
-To avoid this, create a key once:
+Android only installs an update over an existing app when both builds were
+signed with the same key. For testing, a key is **committed to this
+repository** (`android/app/testing-release.jks`, password in
+`android/key.properties`), so every build is signed the same way and updates
+install over each other.
+
+⚠️ The repository is public, so anyone can read that key. Before any real
+release, make a new key and keep it out of git:
 
 ```sh
 keytool -genkeypair -v -keystore release.jks -alias gifttracker \
@@ -115,8 +118,10 @@ keytool -genkeypair -v -keystore release.jks -alias gifttracker \
 base64 -w0 release.jks   # copy the output
 ```
 
-Then add two repository secrets: `KEYSTORE_BASE64` (the base64 text) and
-`KEYSTORE_PASSWORD` (the password you chose, used for both the store and the key).
+Then add repository secrets `KEYSTORE_BASE64` (the base64 text) and
+`KEYSTORE_PASSWORD` (the password, used for both store and key), and delete
+the testing key files. When those secrets exist, the build uses them instead
+of the testing key. Switching keys means uninstalling the app once.
 
 ## Developing
 
