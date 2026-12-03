@@ -52,3 +52,6 @@ firebase_config.json
 *.jks
 *.keystore
 key.properties
+
+# Signing key handed to the owner; never committed
+signing/
