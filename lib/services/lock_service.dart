@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +11,9 @@ class LockService {
 
   final SharedPreferences _prefs;
   final _auth = LocalAuthentication();
+
+  /// True while the lock screen is showing.
+  final locked = ValueNotifier<bool>(false);
 
   static const _pinKey = 'pinHash';
   static const _bioKey = 'useBiometrics';

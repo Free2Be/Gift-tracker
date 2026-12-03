@@ -181,6 +181,7 @@ class Gift {
     this.imageUrl,
     this.upc,
     this.brand,
+    this.link,
     this.notes,
     this.location,
     this.paperId,
@@ -212,6 +213,9 @@ class Gift {
   String? imageUrl;
   String? upc;
   String? brand;
+
+  /// Product page (from a shared or pasted link).
+  String? link;
   String? notes;
 
   /// Where it's hidden ("garage, top shelf").
@@ -238,6 +242,7 @@ class Gift {
         'imageUrl': imageUrl,
         'upc': upc,
         'brand': brand,
+        'link': link,
         'notes': notes,
         'location': location,
         'paperId': paperId,
@@ -265,6 +270,7 @@ class Gift {
       imageUrl: _str(m['imageUrl']),
       upc: _str(m['upc']),
       brand: _str(m['brand']),
+      link: _str(m['link']),
       notes: _str(m['notes']),
       location: _str(m['location']),
       paperId: _str(m['paperId']),

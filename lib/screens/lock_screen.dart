@@ -14,13 +14,20 @@ class LockGate extends StatefulWidget {
 }
 
 class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
-  late bool _locked = context.read<AppServices>().lock.enabled;
+  late final _lock = context.read<AppServices>().lock;
+  late bool _locked = _lock.enabled;
   DateTime? _leftAt;
 
   @override
   void initState() {
     super.initState();
+    _lock.locked.value = _locked;
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _setLocked(bool v) {
+    setState(() => _locked = v);
+    _lock.locked.value = v;
   }
 
   @override
@@ -38,16 +45,20 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       _leftAt = null;
       if (left != null &&
           DateTime.now().difference(left) >= widget.relockAfter &&
-          context.read<AppServices>().lock.enabled) {
-        setState(() => _locked = true);
+          _lock.enabled) {
+        _setLocked(true);
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) => _locked
-      ? LockScreen(onUnlocked: () => setState(() => _locked = false))
-      : widget.child;
+  // The app stays underneath (keeping its pages) and the lock screen covers
+  // all of it, including any open detail pages.
+  Widget build(BuildContext context) => Stack(children: [
+        Offstage(offstage: _locked, child: widget.child),
+        if (_locked)
+          Positioned.fill(child: LockScreen(onUnlocked: () => _setLocked(false))),
+      ]);
 }
 
 class LockScreen extends StatefulWidget {

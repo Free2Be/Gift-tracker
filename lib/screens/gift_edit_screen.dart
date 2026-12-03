@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
+import '../services/link_import.dart';
 import '../services/upc_lookup.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
@@ -53,9 +54,36 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
   late final _location = TextEditingController(text: g.location ?? '');
   late final _tracking = TextEditingController(text: g.trackingNumber ?? '');
   late final _notes = TextEditingController(text: g.notes ?? '');
+  late final _link = TextEditingController(text: g.link ?? '');
   final _addedPhotos = <String>[];
   final _removedPhotos = <String>[];
   bool _lookingUp = false;
+  bool _fetchingLink = false;
+
+  Future<void> _fetchLink() async {
+    final text = _link.text.trim();
+    if (LinkImporter.findUrl(text) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Paste a product link first.')));
+      return;
+    }
+    setState(() => _fetchingLink = true);
+    final info = await context.read<LinkImporter>().import(text);
+    if (!mounted) return;
+    setState(() {
+      _fetchingLink = false;
+      if (info == null) return;
+      if (info.url != null) _link.text = info.url!;
+      if (_name.text.trim().isEmpty) _name.text = info.name;
+      if (_brand.text.trim().isEmpty && info.brand != null) _brand.text = info.brand!;
+      if (_price.text.trim().isEmpty && info.price != null) {
+        _price.text = info.price!.toStringAsFixed(2);
+      }
+      if (_store.text.trim().isEmpty && info.store != null) _store.text = info.store!;
+      if (_upc.text.trim().isEmpty && info.upc != null) _upc.text = info.upc!;
+      if (info.imageUrl != null) g.imageUrl ??= info.imageUrl;
+    });
+  }
 
   @override
   void initState() {
@@ -69,7 +97,7 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _price, _store, _brand, _upc, _location, _tracking, _notes]) {
+    for (final c in [_name, _price, _store, _brand, _upc, _location, _tracking, _notes, _link]) {
       c.dispose();
     }
     super.dispose();
@@ -88,6 +116,7 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
       ..upc = _t(_upc)
       ..location = _t(_location)
       ..trackingNumber = _t(_tracking)
+      ..link = _t(_link)
       ..notes = _t(_notes);
     _Last.recipientId = g.recipientId;
     _Last.giverId = g.giverId;
@@ -320,6 +349,30 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
                 onChanged: (v) => setState(() => g.paperId = v),
               ),
               const Divider(height: 32),
+              Row(children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _link,
+                    decoration: const InputDecoration(
+                        labelText: 'Product link',
+                        hintText: 'Paste an Amazon, Walmart… link',
+                        prefixIcon: Icon(Icons.link)),
+                    keyboardType: TextInputType.url,
+                  ),
+                ),
+                _fetchingLink
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2)))
+                    : IconButton(
+                        tooltip: 'Get info from link',
+                        onPressed: _fetchLink,
+                        icon: const Icon(Icons.download)),
+              ]),
+              gap,
               Row(children: [
                 Expanded(
                   child: TextFormField(

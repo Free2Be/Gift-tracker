@@ -14,6 +14,11 @@ it's hidden, and **which wrapping paper it goes in**.
   picture and typical price are filled in (UPCitemdb, then Open Products
   Facts / Open Food Facts). Scanning something already in the list tells you
   who it's for and **which paper to use**.
+- **Share a link from any store** – in Amazon, Walmart, Target, Chrome or any
+  other app tap **Share → Gift Tracker** (or copy a link and tap the 🔗
+  button). The app reads the product name, picture, price, brand and store
+  from the page and opens a new wish-list gift with the link saved. If a
+  store blocks the request, the name comes from the shared text or the link.
 - **Wrapping paper per giver** – every giver gets a paper (with a photo,
   ribbon and tag style), so Santa's gifts never match Mom's. Any gift can
   override it. The **Wrapping** tab is a checklist of everything that's
@@ -120,5 +125,5 @@ Code layout:
 | `lib/models/` | Person, Giver, Paper, Gift, statuses |
 | `lib/data/` | Storage: `LocalRepository` (JSON file on the phone) and `FirestoreRepository` (shared) |
 | `lib/state/` | `AppState` (what screens read and write) and `YearStats` (totals) |
-| `lib/services/` | UPC lookup, household create/join, PIN lock, tracking links |
+| `lib/services/` | UPC lookup, store-link import, share receiver, household create/join, PIN lock, tracking links |
 | `lib/screens/` | UI |

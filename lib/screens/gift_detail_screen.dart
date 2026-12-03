@@ -130,6 +130,10 @@ class GiftDetailScreen extends StatelessWidget {
           const Divider(height: 24),
           row(Icons.attach_money, 'Price', g.price == null ? null : money(g.price)),
           row(Icons.store_outlined, 'Store', g.store),
+          if (g.link != null)
+            row(Icons.link, 'Product page', Uri.tryParse(g.link!)?.host ?? g.link,
+                onTap: () => launchUrl(Uri.parse(g.link!),
+                    mode: LaunchMode.externalApplication)),
           row(Icons.location_on_outlined, 'Hidden', g.location),
           if (g.trackingNumber != null)
             Builder(builder: (context) {

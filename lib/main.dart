@@ -8,7 +8,9 @@ import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
 import 'services/app_services.dart';
 import 'services/household_service.dart';
+import 'services/link_import.dart';
 import 'services/lock_service.dart';
+import 'services/share_service.dart';
 import 'services/upc_lookup.dart';
 import 'state/app_state.dart';
 
@@ -35,6 +37,7 @@ Future<void> main() async {
       prefs: prefs,
       household: household,
       lock: LockService(prefs),
+      share: ShareService(),
       openLocal: openLocal,
     ),
   ));
@@ -42,10 +45,15 @@ Future<void> main() async {
 
 class GiftTrackerApp extends StatelessWidget {
   const GiftTrackerApp(
-      {super.key, required this.state, required this.services, this.lookup});
+      {super.key,
+      required this.state,
+      required this.services,
+      this.lookup,
+      this.links});
   final AppState state;
   final AppServices services;
   final UpcLookup? lookup;
+  final LinkImporter? links;
 
   @override
   Widget build(BuildContext context) {
@@ -60,13 +68,15 @@ class GiftTrackerApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: state),
         Provider.value(value: services),
         Provider(create: (_) => lookup ?? UpcLookup()),
+        Provider(create: (_) => links ?? LinkImporter()),
       ],
       child: MaterialApp(
         title: 'Gift Tracker',
         debugShowCheckedModeBanner: false,
         theme: theme(Brightness.light),
         darkTheme: theme(Brightness.dark),
-        home: const LockGate(child: HomeScreen()),
+        builder: (context, child) => LockGate(child: child!),
+        home: const HomeScreen(),
       ),
     );
   }

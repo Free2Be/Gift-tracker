@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gift_tracker/data/repository.dart';
@@ -7,8 +6,13 @@ import 'package:gift_tracker/main.dart';
 import 'package:gift_tracker/models/models.dart';
 import 'package:gift_tracker/services/app_services.dart';
 import 'package:gift_tracker/services/household_service.dart';
+import 'package:gift_tracker/services/link_import.dart';
 import 'package:gift_tracker/services/lock_service.dart';
+import 'package:gift_tracker/services/share_service.dart';
 import 'package:gift_tracker/state/app_state.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -51,7 +55,7 @@ class MemoryRepository extends Repository {
 }
 
 Future<(AppState, MemoryRepository)> pumpApp(WidgetTester tester,
-    {Map<String, Object> prefs = const {}}) async {
+    {Map<String, Object> prefs = const {}, LinkImporter? links}) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
@@ -64,10 +68,12 @@ Future<(AppState, MemoryRepository)> pumpApp(WidgetTester tester,
   await state.savePerson(Person(id: 'emma', name: 'Emma', budgets: {'2026': 100}));
   await tester.pumpWidget(GiftTrackerApp(
     state: state,
+    links: links,
     services: AppServices(
       prefs: p,
       household: await HouseholdService.init(p),
       lock: LockService(p),
+      share: ShareService(),
       openLocal: () => throw UnimplementedError(),
     ),
   ));
@@ -249,5 +255,50 @@ void main() {
     expect(find.descendant(of: table, matching: find.text('From Santa')), findsOneWidget);
     expect(find.descendant(of: table, matching: find.text(r'$90.00')), findsOneWidget);
     expect(state.stats.forRecipient('emma').countByGiver[santa], 2);
+  });
+
+  testWidgets('a link shared from a store app becomes a pre-filled gift, '
+      'after unlocking', (tester) async {
+    const channel = MethodChannel('gift_tracker/share');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async => call.method == 'getInitialShare'
+            ? {'text': 'Look at this https://www.target.com/p/bike/-/A-1', 'subject': null}
+            : null);
+    addTearDown(() =>
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+
+    final links = LinkImporter(
+      client: MockClient((_) async => http.Response(
+          '<meta property="og:title" content="Huffy Kids Bike 20 in : Target">'
+          '<meta property="product:price:amount" content="129.99">',
+          200)),
+    );
+    SharedPreferences.setMockInitialValues({});
+    final p = await SharedPreferences.getInstance();
+    await LockService(p).setPin('1225');
+    final (state, _) = await pumpApp(tester,
+        prefs: {'pinHash': p.getString('pinHash')!}, links: links);
+
+    // Locked: nothing is imported yet.
+    expect(find.text('Enter PIN'), findsOneWidget);
+    expect(find.text('New gift'), findsNothing);
+    for (final d in ['1', '2', '2', '5']) {
+      await tester.tap(find.text(d));
+    }
+    await tester.pumpAndSettle();
+
+    // Unlocked: the edit screen opens with the store's info.
+    expect(find.text('New gift'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Huffy Kids Bike 20 in'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '129.99'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Target'), findsOneWidget);
+
+    await tester.tap(find.text('SAVE'));
+    await tester.pumpAndSettle();
+    final g = state.gifts.single;
+    expect(g.name, 'Huffy Kids Bike 20 in');
+    expect(g.price, 129.99);
+    expect(g.link, 'https://www.target.com/p/bike/-/A-1');
+    expect(g.status, GiftStatus.idea);
   });
 }

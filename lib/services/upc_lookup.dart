@@ -10,6 +10,8 @@ class ProductInfo {
     this.price,
     this.store,
     this.source,
+    this.upc,
+    this.url,
   });
 
   final String name;
@@ -20,6 +22,12 @@ class ProductInfo {
   final double? price;
   final String? store;
   final String? source;
+
+  /// Barcode, when a store page lists one.
+  final String? upc;
+
+  /// Product page link.
+  final String? url;
 }
 
 /// Looks up a barcode in free product databases:
