@@ -159,7 +159,9 @@ Future<void> scanFlow(BuildContext context) async {
     status: GiftStatus.received,
   );
   await Navigator.push(context,
-      MaterialPageRoute(builder: (_) => GiftEditScreen(gift: gift, isNew: true)));
+      MaterialPageRoute(
+          builder: (_) => GiftEditScreen(
+              gift: gift, isNew: true, imageChoices: info?.images ?? const [])));
 }
 
 class _LookupDialog extends StatefulWidget {
@@ -209,7 +211,7 @@ class _AlreadyTrackedSheet extends StatelessWidget {
                 leading: GiftThumb(g),
                 title: Text(g.name),
                 subtitle: Text(
-                    'For ${state.person(g.recipientId)?.name ?? 'nobody yet'} · ${g.status.label}'),
+                    'For ${state.recipientLabel(g, none: 'nobody yet')} · ${g.status.label}'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.pop(context);

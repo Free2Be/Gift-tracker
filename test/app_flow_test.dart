@@ -94,9 +94,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Gift *'), 'Red bike');
     await tester.enterText(find.widgetWithText(TextFormField, 'Price'), '80');
 
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String?>, 'For'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Emma').last);
+    await tester.tap(find.widgetWithText(FilterChip, 'Emma'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(DropdownButtonFormField<String?>, 'From'));
     await tester.pumpAndSettle();
@@ -113,7 +111,7 @@ void main() {
     final gift = state.gifts.single;
     expect(gift.name, 'Red bike');
     expect(gift.price, 80);
-    expect(gift.recipientId, 'emma');
+    expect(gift.recipientIds, ['emma']);
     expect(state.giver(gift.giverId)!.name, 'Santa');
     expect(state.wrapFor(gift)!.name, 'Santa paper');
 
@@ -300,5 +298,40 @@ void main() {
     expect(g.price, 129.99);
     expect(g.link, 'https://www.target.com/p/bike/-/A-1');
     expect(g.status, GiftStatus.idea);
+  });
+
+  testWidgets('a gift for everyone is shared and split in the totals',
+      (tester) async {
+    final (state, _) = await pumpApp(tester);
+    await state.savePerson(Person(id: 'jack', name: 'Jack'));
+    await state.savePerson(Person(id: 'teach', name: 'Teacher', compare: false));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add without scanning'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Gift *'), 'Trampoline');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Price'), '300');
+    await tester.tap(find.widgetWithText(ActionChip, 'Everyone'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'Shared gift – the cost is split evenly: $150.00 each.'),
+        findsOneWidget);
+    await tester.tap(find.widgetWithText(DropdownButtonFormField<GiftStatus>, 'Status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ordered').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SAVE'));
+    await tester.pumpAndSettle();
+
+    final g = state.gifts.single;
+    expect(g.recipientIds.toSet(), {'emma', 'jack'});
+    expect(find.text('Shared: Emma & Jack'), findsWidgets);
+
+    await tester.tap(find.text('Totals'));
+    await tester.pumpAndSettle();
+    expect(state.stats.forRecipient('emma').spend, 150);
+    final table = find.byType(Table);
+    expect(find.descendant(of: table, matching: find.text('Shared')), findsOneWidget);
+    // Spent and average per gift, for each of the two kids.
+    expect(find.descendant(of: table, matching: find.text(r'$150.00')), findsNWidgets(4));
   });
 }

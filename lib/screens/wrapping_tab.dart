@@ -89,7 +89,7 @@ class WrappingTab extends StatelessWidget {
               value: false,
               onChanged: (_) => state.setStatus(g, GiftStatus.wrapped),
               title: Text(g.name),
-              subtitle: Text('For ${state.person(g.recipientId)?.name ?? '?'} · '
+              subtitle: Text('For ${state.recipientLabel(g, none: '?')} · '
                   'from ${state.giver(g.giverId)?.name ?? '?'}'
                   '${g.location != null ? ' · ${g.location}' : ''}'),
               secondary: GestureDetector(

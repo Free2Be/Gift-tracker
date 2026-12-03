@@ -44,21 +44,93 @@ class LinkImporter {
       // Offline or blocked: fall back to the link and shared text.
     }
 
+    // Blocked or bare page: ask a link-preview service, which loads the page
+    // in a real browser.
+    if (page == null || page.name == null || page.images.isEmpty) {
+      final preview = await _microlink(finalUrl ?? Uri.parse(url));
+      if (preview != null) {
+        page ??= PageInfo();
+        page.name ??= preview.name;
+        page.price ??= preview.price;
+        for (final img in preview.images) {
+          if (!page.images.contains(img)) page.images.add(img);
+        }
+      }
+    }
+
+    // Amazon: its product picture can be built from the product number.
+    if (finalUrl != null && (page?.images.isEmpty ?? true)) {
+      final img = await _amazonImage(finalUrl);
+      if (img != null) (page ??= PageInfo()).images.add(img);
+    }
+
     final store = finalUrl == null ? null : storeName(finalUrl);
     final name = page?.name ??
         hint ??
         (finalUrl == null ? null : nameFromUrl(finalUrl)) ??
         (store == null ? 'Gift from link' : 'Gift from $store');
+    final images = page?.images ?? const <String>[];
     return ProductInfo(
       name: name,
       brand: page?.brand,
-      imageUrl: page?.image,
+      imageUrl: images.isEmpty ? null : images.first,
+      images: images,
       price: page?.price,
       store: store,
       upc: page?.gtin,
       url: cleanUrl(finalUrl ?? Uri.parse(url)).toString(),
       source: page?.name != null ? 'store page' : 'link',
     );
+  }
+
+  Future<PageInfo?> _microlink(Uri page) async {
+    try {
+      final res = await _client
+          .get(Uri.https('api.microlink.io', '/', {'url': page.toString()}))
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      return parseMicrolink(jsonDecode(res.body));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _amazonImage(Uri page) async {
+    final asin = amazonAsin(page);
+    if (asin == null) return null;
+    final img =
+        'https://images-na.ssl-images-amazon.com/images/P/$asin.01._SCLZZZZZZZ_.jpg';
+    try {
+      final res = await _client
+          .get(Uri.parse(img), headers: {'User-Agent': _userAgent}).timeout(_timeout);
+      // A missing picture comes back as a tiny placeholder GIF.
+      final type = res.headers['content-type'] ?? '';
+      if (res.statusCode == 200 &&
+          type.startsWith('image/') &&
+          res.bodyBytes.length > 1000) {
+        return img;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Amazon's 10-character product number (ASIN) from a product link.
+  static String? amazonAsin(Uri u) {
+    if (storeName(u) != 'Amazon') return null;
+    return RegExp(r'/(?:dp|gp/product|gp/aw/d|d)/([A-Z0-9]{10})(?:[/?]|$)')
+        .firstMatch('${u.path}/')
+        ?.group(1);
+  }
+
+  static PageInfo? parseMicrolink(Object? json) {
+    if (json is! Map || json['status'] != 'success') return null;
+    final data = json['data'];
+    if (data is! Map) return null;
+    final info = PageInfo()..name = _cleanTitle(_text(data['title']));
+    final img = data['image'];
+    final url = img is Map ? img['url'] : null;
+    if (url is String && url.startsWith('http')) info.images.add(url);
+    return info.isEmpty ? null : info;
   }
 
   /// GETs [uri], following redirects by hand so the final address is known
@@ -90,9 +162,17 @@ class LinkImporter {
   /// Pulls product details out of a store page's HTML.
   static PageInfo? parsePage(String html) {
     final info = PageInfo();
+    void addImage(String? url) {
+      if (url == null) return;
+      url = decodeEntities(url.trim());
+      if (url.startsWith('//')) url = 'https:$url';
+      if (!url.startsWith('http') || info.images.contains(url)) return;
+      if (info.images.length < 12) info.images.add(url);
+    }
+
     for (final product in _jsonLdProducts(html)) {
       info.name ??= _text(product['name']);
-      info.image ??= _image(product['image']);
+      _images(product['image']).forEach(addImage);
       info.brand ??= _brand(product['brand']);
       info.price ??= _offerPrice(product['offers']);
       info.gtin ??= _text(product['gtin12'] ?? product['gtin13'] ?? product['gtin'] ??
@@ -100,13 +180,33 @@ class LinkImporter {
     }
 
     final meta = _metaTags(html);
-    info.name ??= meta['og:title'] ?? meta['twitter:title'];
-    info.image ??= meta['og:image'] ?? meta['og:image:secure_url'] ?? meta['twitter:image'];
-    info.price ??= _price(meta['product:price:amount'] ??
-        meta['og:price:amount'] ??
-        meta['price'] ??
-        meta['twitter:data1']);
-    info.brand ??= meta['product:brand'] ?? meta['og:brand'] ?? meta['brand'];
+    String? first(String k) => meta[k]?.first;
+    info.name ??= first('og:title') ?? first('twitter:title');
+    for (final k in [
+      'og:image',
+      'og:image:secure_url',
+      'og:image:url',
+      'twitter:image',
+      'twitter:image:src',
+      'image',
+    ]) {
+      meta[k]?.forEach(addImage);
+    }
+    addImage(RegExp('<link[^>]+rel=["\']image_src["\'][^>]+href=["\']([^"\']+)',
+            caseSensitive: false)
+        .firstMatch(html)
+        ?.group(1));
+    // Amazon product pages (when not blocked) keep full-size pictures here.
+    for (final m in RegExp(
+            r'(?:data-old-hires|"hiRes"|"large")\s*[=:]\s*"(https://m\.media-amazon\.com/images/I/[^"]+\.jpg)"')
+        .allMatches(html)) {
+      addImage(m.group(1));
+    }
+    info.price ??= _price(first('product:price:amount') ??
+        first('og:price:amount') ??
+        first('price') ??
+        first('twitter:data1'));
+    info.brand ??= first('product:brand') ?? first('og:brand') ?? first('brand');
     if (info.name == null) {
       final title = RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false)
           .firstMatch(html)
@@ -115,7 +215,6 @@ class LinkImporter {
     }
 
     info.name = _cleanTitle(info.name);
-    if (info.image != null && !info.image!.startsWith('http')) info.image = null;
     return info.isEmpty ? null : info;
   }
 
@@ -129,7 +228,11 @@ class LinkImporter {
   static String? _cleanTitle(String? t) {
     if (t == null) return null;
     t = t.replaceAll(RegExp(r'\s+'), ' ').trim();
-    t = t.replaceFirst(RegExp(r'^Amazon\.com\s*:\s*', caseSensitive: false), '');
+    // Amazon: "Amazon.com: Product name : Toys & Games"
+    final amazon = RegExp(r'^Amazon\.com\s*:\s*', caseSensitive: false);
+    if (amazon.hasMatch(t)) {
+      t = t.replaceFirst(amazon, '').replaceFirst(RegExp(r'\s+:\s+[^:]+$'), '');
+    }
     t = t.replaceFirst(
         RegExp(r'\s*[:|\-–]\s*(Amazon\.com|Walmart\.com|Target|Best Buy|eBay|Etsy)\b.*$',
             caseSensitive: false),
@@ -172,8 +275,8 @@ class LinkImporter {
     }
   }
 
-  static Map<String, String> _metaTags(String html) {
-    final out = <String, String>{};
+  static Map<String, List<String>> _metaTags(String html) {
+    final out = <String, List<String>>{};
     final attr = RegExp(r'''([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')''');
     for (final tag in RegExp(r'<meta\b[^>]*>', caseSensitive: false).allMatches(html)) {
       final attrs = <String, String>{
@@ -183,7 +286,7 @@ class LinkImporter {
       final key = attrs['property'] ?? attrs['name'] ?? attrs['itemprop'];
       final content = attrs['content'];
       if (key != null && content != null && content.trim().isNotEmpty) {
-        out.putIfAbsent(key.toLowerCase(), () => decodeEntities(content).trim());
+        out.putIfAbsent(key.toLowerCase(), () => []).add(decodeEntities(content).trim());
       }
     }
     return out;
@@ -195,11 +298,11 @@ class LinkImporter {
     return null;
   }
 
-  static String? _image(Object? v) {
-    if (v is String) return v;
-    if (v is List && v.isNotEmpty) return _image(v.first);
-    if (v is Map) return _image(v['url'] ?? v['contentUrl']);
-    return null;
+  static List<String> _images(Object? v) {
+    if (v is String) return [v];
+    if (v is List) return [for (final x in v) ..._images(x)];
+    if (v is Map) return _images(v['url'] ?? v['contentUrl']);
+    return const [];
   }
 
   static String? _brand(Object? v) {
@@ -349,9 +452,10 @@ class LinkImporter {
 
 class PageInfo {
   String? name;
-  String? image;
+  final List<String> images = [];
   String? brand;
   double? price;
   String? gtin;
-  bool get isEmpty => name == null && image == null && price == null;
+  String? get image => images.isEmpty ? null : images.first;
+  bool get isEmpty => name == null && images.isEmpty && price == null;
 }

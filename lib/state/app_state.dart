@@ -99,6 +99,25 @@ class AppState extends ChangeNotifier {
   /// The paper this gift should go in: its own override, else its giver's.
   Paper? wrapFor(Gift g) => paper(g.paperId) ?? paper(giver(g.giverId)?.paperId);
 
+  /// The (still existing) people a gift is for, in list order.
+  List<Person> recipientsOf(Gift g) =>
+      [for (final p in people) if (g.isFor(p.id)) p];
+
+  /// "Emma", "Emma & Jack", "Emma, Jack & Lily", or "All the kids".
+  String recipientLabel(Gift g, {String none = 'Not assigned yet'}) {
+    final rs = recipientsOf(g);
+    if (rs.isEmpty) return none;
+    final kids = people.where((p) => p.compare).toList();
+    if (rs.length >= 3 && kids.length == rs.length && kids.every(rs.contains)) {
+      return 'All the kids';
+    }
+    return joinNames(rs.map((p) => p.name).toList());
+  }
+
+  static String joinNames(List<String> names) => names.length <= 1
+      ? names.join()
+      : '${names.sublist(0, names.length - 1).join(', ')} & ${names.last}';
+
   List<Gift> giftsWithUpc(String upc) =>
       gifts.where((g) => g.upc != null && g.upc == upc).toList();
 
@@ -106,7 +125,7 @@ class AppState extends ChangeNotifier {
 
   /// Every gift from any year for one person (for "what did we get him in 2025").
   List<Gift> historyFor(String personId) =>
-      allGifts.where((g) => g.recipientId == personId).toList()
+      allGifts.where((g) => g.isFor(personId)).toList()
         ..sort((a, b) => b.year.compareTo(a.year));
 
   // ---- Changes ----------------------------------------------------------

@@ -113,4 +113,31 @@ void main() {
     expect(trackingLink('TBA123456789000').carrier, 'Amazon');
     expect(trackingLink('ABC').carrier, 'Web search');
   });
+
+  test('a shared gift splits its price evenly between kids', () {
+    final s = YearStats([
+      Gift(id: 't', name: 'Trampoline', year: 2026,
+          recipientIds: ['emma', 'jack', 'lily'], giverId: 'santa',
+          price: 300, status: GiftStatus.received),
+      Gift(id: 'b', name: 'Bike', year: 2026, recipientId: 'emma',
+          giverId: 'parents', price: 100, status: GiftStatus.received),
+    ]);
+    expect(s.spend, 400);
+    expect(s.bought, 2);
+    expect(s.forGiver('santa').count, 1);
+    expect(s.forGiver('santa').spend, 300);
+    expect(s.forRecipient('emma').count, 2);
+    expect(s.forRecipient('emma').shared, 1);
+    expect(s.forRecipient('emma').spend, 200);
+    expect(s.forRecipient('jack').spend, 100);
+    expect(s.forRecipient('lily').spendByGiver['santa'], 100);
+    expect(s.countSpread(['emma', 'jack', 'lily']), 1);
+  });
+
+  test('old single-recipient records still load', () {
+    final g = Gift.fromMap('x', {'name': 'Doll', 'recipientId': 'emma'});
+    expect(g.recipientIds, ['emma']);
+    final back = Gift.fromMap('x', g.toMap());
+    expect(back.recipientIds, ['emma']);
+  });
 }

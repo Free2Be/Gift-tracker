@@ -37,16 +37,25 @@ class _GiftsTabState extends State<GiftsTab> {
       return true;
     }).toList();
 
-    // Group by recipient, in the order people are listed.
-    final groups = <String?, List<Gift>>{};
-    for (final p in state.people) {
-      groups[p.id] = [];
-    }
-    groups[null] = [];
+    // One group per kid (in list order), then one per set of kids sharing
+    // gifts, then gifts nobody is assigned to yet.
+    final groups = <String, List<Gift>>{for (final p in state.people) p.id: []};
+    final titles = <String, String>{};
     for (final g in gifts) {
-      final key = state.person(g.recipientId) == null ? null : g.recipientId;
-      groups[key]!.add(g);
+      final rs = state.recipientsOf(g);
+      final String key;
+      if (rs.isEmpty) {
+        key = '';
+      } else if (rs.length == 1) {
+        key = rs.first.id;
+      } else {
+        key = rs.map((p) => p.id).join('+');
+        titles[key] = 'Shared: ${state.recipientLabel(g)}';
+      }
+      groups.putIfAbsent(key, () => []).add(g);
     }
+    final unassigned = groups.remove('');
+    if (unassigned != null) groups[''] = unassigned;
     groups.removeWhere((_, v) => v.isEmpty);
 
     return Column(children: [
@@ -119,6 +128,7 @@ class _GiftsTabState extends State<GiftsTab> {
                   for (final entry in groups.entries) ...[
                     _GroupHeader(
                       person: state.person(entry.key),
+                      title: titles[entry.key],
                       gifts: entry.value,
                       year: state.year,
                     ),
@@ -158,8 +168,10 @@ class _FilterMenu<T> extends StatelessWidget {
 }
 
 class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.person, required this.gifts, required this.year});
+  const _GroupHeader(
+      {required this.person, this.title, required this.gifts, required this.year});
   final Person? person;
+  final String? title;
   final List<Gift> gifts;
   final int year;
   @override
@@ -171,8 +183,12 @@ class _GroupHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Row(children: [
         if (person != null) ...[ColorDot(person!.color), const SizedBox(width: 8)],
+        if (title != null) ...[
+          const Icon(Icons.group_outlined, size: 18),
+          const SizedBox(width: 8)
+        ],
         Expanded(
-          child: Text(person?.name ?? 'Not assigned yet',
+          child: Text(title ?? person?.name ?? 'Not assigned yet',
               style: Theme.of(context).textTheme.titleMedium),
         ),
         Text('${gifts.length} · ${money(spend)}'
@@ -201,12 +217,26 @@ class GiftTile extends StatelessWidget {
           Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             GiverChip(state.giver(g.giverId)),
             StatusChip(g.status),
-            if (showRecipient && state.person(g.recipientId) != null)
-              Text('for ${state.person(g.recipientId)!.name}'),
+            if (showRecipient && state.recipientsOf(g).isNotEmpty && !g.isShared)
+              Text('for ${state.recipientLabel(g)}'),
+            if (g.isShared)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.group_outlined, size: 14),
+                const SizedBox(width: 2),
+                Flexible(
+                  child: Text('Shared: ${state.recipientLabel(g)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12)),
+                ),
+              ]),
             if (g.location != null)
               Row(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.location_on_outlined, size: 14),
-                Text(g.location!, style: const TextStyle(fontSize: 12)),
+                Flexible(
+                  child: Text(g.location!,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12)),
+                ),
               ]),
           ]),
         ],

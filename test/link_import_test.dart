@@ -102,4 +102,73 @@ void main() {
     expect(LinkImporter.storeName(Uri.parse('https://www.bestbuy.com/site/x')), 'Best Buy');
     expect(LinkImporter.storeName(Uri.parse('https://shop.example.com/x')), 'Example');
   });
+
+  test('collects every picture on the page, best first', () {
+    final page = LinkImporter.parsePage('''
+<script type="application/ld+json">{"@type":"Product","name":"Sled",
+ "image":["https://x.com/1.jpg",{"url":"https://x.com/2.jpg"}]}</script>
+<meta property="og:image" content="https://x.com/1.jpg">
+<meta property="og:image" content="//cdn.x.com/3.jpg">
+<span data-old-hires="https://m.media-amazon.com/images/I/81abc.jpg"></span>
+''')!;
+    expect(page.images, [
+      'https://x.com/1.jpg',
+      'https://x.com/2.jpg',
+      'https://cdn.x.com/3.jpg',
+      'https://m.media-amazon.com/images/I/81abc.jpg',
+    ]);
+  });
+
+  test('blocked page: picture and name from the link-preview service', () async {
+    const url = 'https://www.amazon.com/dp/B0CHX1W1XY';
+    final importer = LinkImporter(client: MockClient((req) async {
+      if (req.url.host == 'api.microlink.io') {
+        expect(req.url.queryParameters['url'], url);
+        return http.Response(
+            '{"status":"success","data":{"title":"Amazon.com: Yeti Rambler Tumbler : Home",'
+            '"image":{"url":"https://m.media-amazon.com/images/I/yeti.jpg"}}}',
+            200);
+      }
+      return http.Response(amazonBlocked, 503);
+    }));
+    final info = (await importer.import(url))!;
+    expect(info.name, 'Yeti Rambler Tumbler');
+    expect(info.imageUrl, 'https://m.media-amazon.com/images/I/yeti.jpg');
+    expect(info.source, 'store page');
+  });
+
+  test('blocked everywhere: Amazon picture from the product number', () async {
+    final importer = LinkImporter(client: MockClient((req) async {
+      if (req.url.host == 'images-na.ssl-images-amazon.com') {
+        expect(req.url.path, '/images/P/B00JM5GW1I.01._SCLZZZZZZZ_.jpg');
+        return http.Response.bytes(List.filled(5000, 1), 200,
+            headers: {'content-type': 'image/jpeg'});
+      }
+      return http.Response('nope', 503);
+    }));
+    final info = (await importer.import(
+        'https://www.amazon.com/Melissa-Doug-Puzzle/dp/B00JM5GW1I?th=1'))!;
+    expect(info.imageUrl,
+        'https://images-na.ssl-images-amazon.com/images/P/B00JM5GW1I.01._SCLZZZZZZZ_.jpg');
+    expect(info.name, 'Melissa Doug Puzzle');
+  });
+
+  test('missing Amazon picture placeholder is ignored', () async {
+    final importer = LinkImporter(client: MockClient((req) async =>
+        req.url.host == 'images-na.ssl-images-amazon.com'
+            ? http.Response.bytes(List.filled(43, 0), 200,
+                headers: {'content-type': 'image/gif'})
+            : http.Response('nope', 503)));
+    final info = (await importer.import('https://www.amazon.com/dp/B00JM5GW1I'))!;
+    expect(info.imageUrl, isNull);
+  });
+
+  test('finds Amazon product numbers', () {
+    expect(LinkImporter.amazonAsin(Uri.parse('https://www.amazon.com/x/dp/B00JM5GW1I/ref=sr')),
+        'B00JM5GW1I');
+    expect(LinkImporter.amazonAsin(Uri.parse('https://www.amazon.com/gp/product/0545010225')),
+        '0545010225');
+    expect(LinkImporter.amazonAsin(Uri.parse('https://www.walmart.com/ip/x/dp/B00JM5GW1I')),
+        isNull);
+  });
 }

@@ -20,7 +20,7 @@ class GiftDetailScreen extends StatelessWidget {
       return Scaffold(
           appBar: AppBar(), body: const Center(child: Text('Gift was deleted.')));
     }
-    final recipient = state.person(g.recipientId);
+    final recipients = state.recipientsOf(g);
     final giver = state.giver(g.giverId);
     final theme = Theme.of(context);
     final next = g.status.next;
@@ -89,10 +89,19 @@ class GiftDetailScreen extends StatelessWidget {
                 if (g.brand != null) Text(g.brand!, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 6, children: [
-                  Chip(
-                    avatar: recipient == null ? null : ColorDot(recipient.color),
-                    label: Text('For ${recipient?.name ?? 'nobody yet'}'),
-                  ),
+                  if (recipients.isEmpty)
+                    const Chip(label: Text('For nobody yet'))
+                  else if (g.isShared)
+                    Chip(
+                      avatar: const Icon(Icons.group_outlined, size: 18),
+                      label: Text('Shared: ${state.recipientLabel(g)}'
+                          '${g.price == null ? '' : ' · ${money(g.price! / g.recipientIds.length)} each'}'),
+                    )
+                  else
+                    Chip(
+                      avatar: ColorDot(recipients.first.color),
+                      label: Text('For ${recipients.first.name}'),
+                    ),
                   GiverChip(giver),
                   if (g.stocking) const Chip(label: Text('Stocking stuffer')),
                 ]),

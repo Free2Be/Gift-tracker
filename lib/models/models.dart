@@ -172,7 +172,10 @@ class Gift {
     required this.id,
     required this.name,
     required this.year,
-    this.recipientId,
+    List<String>? recipientIds,
+
+    /// Shorthand for a gift with one recipient.
+    String? recipientId,
     this.giverId,
     this.price,
     this.store,
@@ -191,7 +194,9 @@ class Gift {
     this.thanked = false,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : photoIds = photoIds ?? [],
+  })  : recipientIds =
+            recipientIds ?? [?recipientId],
+        photoIds = photoIds ?? [],
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
 
@@ -200,7 +205,10 @@ class Gift {
 
   /// The Christmas this gift belongs to.
   int year;
-  String? recipientId;
+
+  /// Who it's for. More than one means a shared gift ("for both kids"); its
+  /// price is split evenly between them in the per-kid totals.
+  List<String> recipientIds;
   String? giverId;
   double? price;
   String? store;
@@ -233,7 +241,9 @@ class Gift {
   Map<String, dynamic> toMap() => {
         'name': name,
         'year': year,
-        'recipientId': recipientId,
+        'recipientIds': recipientIds,
+        // Kept for older versions of the app that read a single recipient.
+        'recipientId': recipientIds.isEmpty ? null : recipientIds.first,
         'giverId': giverId,
         'price': price,
         'store': store,
@@ -261,7 +271,9 @@ class Gift {
       id: id,
       name: _str(m['name']) ?? 'Unnamed gift',
       year: _int(m['year'], DateTime.now().year),
-      recipientId: _str(m['recipientId']),
+      recipientIds: m['recipientIds'] is List
+          ? _strList(m['recipientIds'])
+          : [if (_str(m['recipientId']) != null) _str(m['recipientId'])!],
       giverId: _str(m['giverId']),
       price: _num(m['price']),
       store: _str(m['store']),
@@ -282,6 +294,9 @@ class Gift {
       updatedAt: date(m['updatedAt']),
     );
   }
+
+  bool get isShared => recipientIds.length > 1;
+  bool isFor(String personId) => recipientIds.contains(personId);
 
   Gift copy() => Gift.fromMap(id, toMap());
 }

@@ -40,6 +40,7 @@ class PeopleTab extends StatelessWidget {
                 children: [
                   Text('${t.count} gifts · ${money(t.spend)}'
                       '${budget == null ? '' : ' of ${money(budget)}'}'
+                      '${t.shared > 0 ? ' · ${t.shared} shared' : ''}'
                       '${t.ideas > 0 ? ' · ${t.ideas} ideas' : ''}'),
                   if (budget != null && budget > 0) ...[
                     const SizedBox(height: 4),
@@ -138,7 +139,8 @@ class PersonScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${state.year}: ${t.count} gifts · ${money(t.spend)}',
+              Text('${state.year}: ${t.count} gifts · ${money(t.spend)}'
+                  '${t.shared > 0 ? ' (${t.shared} shared)' : ''}',
                   style: theme.textTheme.titleMedium),
               if (budget != null) ...[
                 const SizedBox(height: 6),

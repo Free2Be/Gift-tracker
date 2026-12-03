@@ -117,6 +117,7 @@ class CompareKidsTable extends StatelessWidget {
                 row('Avg / gift',
                     [for (final r in t) r.count == 0 ? null : r.spend / r.count], m,
                     rank: false),
+                row('Shared', [for (final r in t) r.shared], n, rank: false),
                 row('Stocking', [for (final r in t) r.stocking], n),
                 row('Wrapped', [for (final r in t) r.wrapped], n, rank: false),
                 row('Ideas', [for (final r in t) r.ideas], n, rank: false),

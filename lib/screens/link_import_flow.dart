@@ -51,6 +51,7 @@ Future<void> importLinkFlow(BuildContext context, String text,
     MaterialPageRoute(
       builder: (_) => GiftEditScreen(
         isNew: true,
+        imageChoices: info.images,
         gift: Gift(
           id: AppState.newId(),
           name: info.name,

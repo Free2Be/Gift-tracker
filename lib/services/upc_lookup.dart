@@ -12,6 +12,7 @@ class ProductInfo {
     this.source,
     this.upc,
     this.url,
+    this.images = const [],
   });
 
   final String name;
@@ -28,6 +29,9 @@ class ProductInfo {
 
   /// Product page link.
   final String? url;
+
+  /// Every picture found, best first ([imageUrl] is the first).
+  final List<String> images;
 }
 
 /// Looks up a barcode in free product databases:
@@ -99,7 +103,9 @@ class UpcLookup {
     if (offers.isNotEmpty) store = offers.first['merchant'] as String?;
 
     final brand = (item['brand'] as String?)?.trim();
+    final https = images.where((u) => u.startsWith('https://')).toList();
     return ProductInfo(
+      images: https.isNotEmpty ? https : images,
       name: title,
       brand: brand == null || brand.isEmpty ? null : brand,
       imageUrl: images.firstWhere((u) => u.startsWith('https://'),

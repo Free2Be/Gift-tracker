@@ -9,6 +9,9 @@ class RecipientTotals {
   int stocking = 0;
   int wrapped = 0;
 
+  /// How many of [count] are shared with other kids.
+  int shared = 0;
+
   /// Spend per giver id (null key = no giver set).
   final Map<String?, double> spendByGiver = {};
   final Map<String?, int> countByGiver = {};
@@ -26,11 +29,18 @@ class GiverTotals {
 class YearStats {
   YearStats(Iterable<Gift> gifts) {
     for (final g in gifts) {
-      final r = recipients.putIfAbsent(g.recipientId, () => RecipientTotals(g.recipientId));
+      // A shared gift counts once for each kid, with its price split evenly.
+      final ids = g.recipientIds.isEmpty ? <String?>[null] : g.recipientIds;
+      final share = (g.price ?? 0) / ids.length;
+      final recipientsHere = [
+        for (final id in ids) recipients.putIfAbsent(id, () => RecipientTotals(id)),
+      ];
       if (!g.status.isPurchased) {
         ideas++;
         plannedSpend += g.price ?? 0;
-        r.ideas++;
+        for (final r in recipientsHere) {
+          r.ideas++;
+        }
         continue;
       }
       final price = g.price ?? 0;
@@ -40,12 +50,15 @@ class YearStats {
       if (g.status.index >= GiftStatus.wrapped.index) wrapped++;
       if (g.price == null) missingPrice++;
 
-      r.count++;
-      r.spend += price;
-      if (g.stocking) r.stocking++;
-      if (g.status.index >= GiftStatus.wrapped.index) r.wrapped++;
-      r.spendByGiver[g.giverId] = (r.spendByGiver[g.giverId] ?? 0) + price;
-      r.countByGiver[g.giverId] = (r.countByGiver[g.giverId] ?? 0) + 1;
+      for (final r in recipientsHere) {
+        r.count++;
+        r.spend += share;
+        if (ids.length > 1) r.shared++;
+        if (g.stocking) r.stocking++;
+        if (g.status.index >= GiftStatus.wrapped.index) r.wrapped++;
+        r.spendByGiver[g.giverId] = (r.spendByGiver[g.giverId] ?? 0) + share;
+        r.countByGiver[g.giverId] = (r.countByGiver[g.giverId] ?? 0) + 1;
+      }
 
       final gv = givers.putIfAbsent(g.giverId, () => GiverTotals(g.giverId));
       gv.count++;

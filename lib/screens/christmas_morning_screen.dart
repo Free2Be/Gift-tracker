@@ -21,9 +21,11 @@ class _ChristmasMorningScreenState extends State<ChristmasMorningScreen> {
     final opened = gifts.where((g) => g.status == GiftStatus.opened).toList();
     final shown = _thankYous ? opened : gifts;
 
-    final groups = <String?, List<Gift>>{};
+    // One group per kid, and one per set of kids sharing a gift.
+    final groups = <String, List<Gift>>{};
     for (final g in shown) {
-      groups.putIfAbsent(state.person(g.recipientId)?.id, () => []).add(g);
+      final label = state.recipientLabel(g, none: 'Not assigned');
+      groups.putIfAbsent(g.isShared ? 'Shared: $label' : label, () => []).add(g);
     }
 
     return Scaffold(
@@ -52,7 +54,7 @@ class _ChristmasMorningScreenState extends State<ChristmasMorningScreen> {
               Container(
                 color: Theme.of(context).colorScheme.surfaceContainer,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Text(state.person(e.key)?.name ?? 'Not assigned',
+                child: Text(e.key,
                     style: Theme.of(context).textTheme.titleMedium),
               ),
               for (final g in e.value)

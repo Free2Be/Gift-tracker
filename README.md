@@ -17,8 +17,16 @@ it's hidden, and **which wrapping paper it goes in**.
 - **Share a link from any store** – in Amazon, Walmart, Target, Chrome or any
   other app tap **Share → Gift Tracker** (or copy a link and tap the 🔗
   button). The app reads the product name, picture, price, brand and store
-  from the page and opens a new wish-list gift with the link saved. If a
-  store blocks the request, the name comes from the shared text or the link.
+  from the page and opens a new wish-list gift with the link saved. When the
+  page has several pictures you can tap the one you want. If a store blocks
+  the app (Amazon often does), it asks the free link-preview service
+  [Microlink](https://microlink.io), which is sent the product link, and for
+  Amazon it also tries the product's picture by its product number. The name
+  falls back to the shared text or the link.
+- **Gifts for more than one kid** – pick several kids (or **Everyone**) under
+  "For". A shared gift counts as a gift for each of them, with the price
+  split evenly in their totals and budgets (the overall total counts it once).
+  Shared gifts get their own group in the list.
 - **Wrapping paper per giver** – every giver gets a paper (with a photo,
   ribbon and tag style), so Santa's gifts never match Mom's. Any gift can
   override it. The **Wrapping** tab is a checklist of everything that's

@@ -10,14 +10,18 @@ import 'scan_screen.dart';
 
 /// Remembers the last recipient/giver picked so quick-adding is fast.
 class _Last {
-  static String? recipientId;
+  static List<String> recipientIds = [];
   static String? giverId;
 }
 
 class GiftEditScreen extends StatefulWidget {
-  const GiftEditScreen({super.key, required this.gift, this.isNew = false});
+  const GiftEditScreen(
+      {super.key, required this.gift, this.isNew = false, this.imageChoices = const []});
   final Gift gift;
   final bool isNew;
+
+  /// Pictures found by a barcode or link lookup, to choose from.
+  final List<String> imageChoices;
 
   /// Opens a blank gift, optionally for a given recipient / status.
   static Future<void> addNew(BuildContext context,
@@ -32,7 +36,7 @@ class GiftEditScreen extends StatefulWidget {
               id: AppState.newId(),
               name: '',
               year: state.year,
-              recipientId: recipientId,
+              recipientIds: [?recipientId],
               status: status),
         ),
       ),
@@ -58,7 +62,15 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
   final _addedPhotos = <String>[];
   final _removedPhotos = <String>[];
   bool _lookingUp = false;
+  late List<String> _choices = [
+    ...widget.imageChoices,
+    if (g.imageUrl != null && !widget.imageChoices.contains(g.imageUrl)) g.imageUrl!,
+  ];
   bool _fetchingLink = false;
+
+  void _addChoices(List<String> urls) {
+    _choices = [..._choices, ...urls.where((u) => !_choices.contains(u))];
+  }
 
   Future<void> _fetchLink() async {
     final text = _link.text.trim();
@@ -82,15 +94,23 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
       if (_store.text.trim().isEmpty && info.store != null) _store.text = info.store!;
       if (_upc.text.trim().isEmpty && info.upc != null) _upc.text = info.upc!;
       if (info.imageUrl != null) g.imageUrl ??= info.imageUrl;
+      _addChoices(info.images);
     });
   }
 
   @override
   void initState() {
     super.initState();
+    // Keeps the "split evenly" note under the recipients up to date.
+    _price.addListener(() => setState(() {}));
     if (widget.isNew) {
       final state = context.read<AppState>();
-      g.recipientId ??= state.person(_Last.recipientId)?.id;
+      if (g.recipientIds.isEmpty) {
+        g.recipientIds = [
+          for (final id in _Last.recipientIds)
+            if (state.person(id) != null) id
+        ];
+      }
       g.giverId ??= state.giver(_Last.giverId)?.id;
     }
   }
@@ -118,7 +138,7 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
       ..trackingNumber = _t(_tracking)
       ..link = _t(_link)
       ..notes = _t(_notes);
-    _Last.recipientId = g.recipientId;
+    _Last.recipientIds = List.of(g.recipientIds);
     _Last.giverId = g.giverId;
     for (final id in _removedPhotos) {
       await state.deletePhoto(id);
@@ -168,6 +188,7 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
       }
       if (_store.text.trim().isEmpty && info.store != null) _store.text = info.store!;
       if (info.imageUrl?.isNotEmpty ?? false) g.imageUrl = info.imageUrl;
+      _addChoices(info.images);
     });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(info == null
@@ -236,6 +257,45 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
                   ],
                 ),
               ),
+              if (_choices.length > 1) ...[
+                const SizedBox(height: 8),
+                Text('Pick a picture', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 64,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final url in _choices)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: InkWell(
+                            onTap: () => setState(() => g.imageUrl = url),
+                            child: Container(
+                              width: 64,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  width: 3,
+                                  color: g.imageUrl == url
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Colors.transparent,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: Image.network(url,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const Icon(Icons.broken_image_outlined)),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               gap,
               TextFormField(
                 controller: _name,
@@ -245,22 +305,11 @@ class _GiftEditScreenState extends State<GiftEditScreen> {
                     (v == null || v.trim().isEmpty) ? 'What is the gift?' : null,
               ),
               gap,
-              DropdownButtonFormField<String?>(
-                isExpanded: true,
-                initialValue: g.recipientId,
-                decoration: const InputDecoration(labelText: 'For'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('Not decided')),
-                  for (final p in state.people)
-                    DropdownMenuItem(
-                        value: p.id,
-                        child: Row(children: [
-                          ColorDot(p.color),
-                          const SizedBox(width: 8),
-                          Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis))
-                        ])),
-                ],
-                onChanged: (v) => setState(() => g.recipientId = v),
+              _RecipientPicker(
+                people: state.people,
+                selected: g.recipientIds,
+                priceText: _price.text,
+                onChanged: (ids) => setState(() => g.recipientIds = ids),
               ),
               gap,
               DropdownButtonFormField<String?>(
@@ -485,4 +534,61 @@ class _PhotoTile extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// "For": tap one kid, several (a shared gift), or Everyone.
+class _RecipientPicker extends StatelessWidget {
+  const _RecipientPicker({
+    required this.people,
+    required this.selected,
+    required this.priceText,
+    required this.onChanged,
+  });
+  final List<Person> people;
+  final List<String> selected;
+  final String priceText;
+  final ValueChanged<List<String>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final kids = people.where((p) => p.compare).map((p) => p.id).toList();
+    final everyone = kids.length >= 2 && kids.every(selected.contains);
+    final price = double.tryParse(priceText.replaceAll(RegExp(r'[^0-9.]'), ''));
+    return InputDecorator(
+      decoration: const InputDecoration(labelText: 'For'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (people.isEmpty)
+          const Text('Add people on the People tab first.')
+        else
+          Wrap(spacing: 6, runSpacing: 0, children: [
+            for (final p in people)
+              FilterChip(
+                avatar: ColorDot(p.color),
+                label: Text(p.name),
+                selected: selected.contains(p.id),
+                onSelected: (on) => onChanged([
+                  for (final q in people)
+                    if (q.id == p.id ? on : selected.contains(q.id)) q.id
+                ]),
+              ),
+            if (kids.length >= 2)
+              ActionChip(
+                avatar: Icon(everyone ? Icons.clear : Icons.group_add_outlined, size: 18),
+                label: Text(everyone ? 'Clear' : 'Everyone'),
+                onPressed: () => onChanged(everyone ? [] : List.of(kids)),
+              ),
+          ]),
+        if (selected.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Shared gift – the cost is split evenly'
+              '${price == null ? '' : ': ${money(price / selected.length)} each'}.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+      ]),
+    );
+  }
 }
