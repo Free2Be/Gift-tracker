@@ -7,6 +7,7 @@ class RecipientTotals {
   double spend = 0;
   int ideas = 0;
   int stocking = 0;
+  int wrapped = 0;
 
   /// Spend per giver id (null key = no giver set).
   final Map<String?, double> spendByGiver = {};
@@ -42,6 +43,7 @@ class YearStats {
       r.count++;
       r.spend += price;
       if (g.stocking) r.stocking++;
+      if (g.status.index >= GiftStatus.wrapped.index) r.wrapped++;
       r.spendByGiver[g.giverId] = (r.spendByGiver[g.giverId] ?? 0) + price;
       r.countByGiver[g.giverId] = (r.countByGiver[g.giverId] ?? 0) + 1;
 

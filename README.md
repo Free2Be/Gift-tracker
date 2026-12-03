@@ -21,6 +21,10 @@ it's hidden, and **which wrapping paper it goes in**.
 - **Totals** – spending per person, per giver and overall; per-person
   **budgets** with progress bars; a "fairness" bar per kid, split by giver
   color, with a warning when gift counts get uneven.
+- **Compare kids** – a side-by-side table (one column per kid): gifts, spent,
+  budget left, average per gift, stocking stuffers, wrapped, ideas, and how
+  many came from each giver. Highest is bold, lowest is shaded. People like
+  teachers can be left out of the comparison.
 - **Shared between phones** – create a household and type its 6-letter
   code on the other phone. Changes sync both ways and work offline.
 - **PIN / fingerprint lock** – locks again after 30 seconds in the background.

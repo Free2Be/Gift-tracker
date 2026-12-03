@@ -46,6 +46,7 @@ class Person {
     this.color = 0xFF2E7D32,
     Map<String, double>? budgets,
     this.notes,
+    this.compare = true,
   }) : budgets = budgets ?? {};
 
   final String id;
@@ -56,6 +57,9 @@ class Person {
   Map<String, double> budgets;
   String? notes;
 
+  /// Included in the side-by-side kids comparison (off for e.g. teachers).
+  bool compare;
+
   double? budgetFor(int year) => budgets['$year'];
 
   Map<String, dynamic> toMap() => {
@@ -63,6 +67,7 @@ class Person {
         'color': color,
         'budgets': budgets,
         'notes': notes,
+        'compare': compare,
       };
 
   factory Person.fromMap(String id, Map<String, dynamic> m) => Person(
@@ -76,6 +81,7 @@ class Person {
               }
             : {},
         notes: _str(m['notes']),
+        compare: m['compare'] != false,
       );
 }
 

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../state/stats.dart';
 import '../widgets/common.dart';
+import 'compare_table.dart';
 
 class TotalsTab extends StatelessWidget {
   const TotalsTab({super.key});
@@ -20,7 +21,8 @@ class TotalsTab extends StatelessWidget {
     final maxSpend = state.people
         .map((p) => s.forRecipient(p.id).spend)
         .fold<double>(1, (a, b) => b > a ? b : a);
-    final spread = s.countSpread(state.people.map((p) => p.id));
+    final kids = state.people.where((p) => p.compare).toList();
+    final spread = s.countSpread(kids.map((p) => p.id));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 140),
@@ -41,14 +43,25 @@ class TotalsTab extends StatelessWidget {
             child: Text('${s.missingPrice} gifts have no price yet.',
                 style: TextStyle(color: theme.colorScheme.error)),
           ),
+        if (kids.length >= 2) ...[
+          const SizedBox(height: 16),
+          Text('Compare kids', style: theme.textTheme.titleLarge),
+          if (spread >= 2)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Heads up: gift counts differ by $spread between kids.',
+                  style: TextStyle(
+                      color: theme.colorScheme.error, fontWeight: FontWeight.bold)),
+            ),
+          const Padding(
+            padding: EdgeInsets.only(top: 2, bottom: 4),
+            child: Text('Bold = most, shaded = least. Tap a name for their gifts.',
+                style: TextStyle(fontSize: 12)),
+          ),
+          CompareKidsTable(kids: kids, stats: s),
+        ],
         const SizedBox(height: 16),
         Text('Per person', style: theme.textTheme.titleLarge),
-        if (spread >= 2)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('Heads up: gift counts differ by $spread between kids.',
-                style: TextStyle(color: theme.colorScheme.tertiary)),
-          ),
         const SizedBox(height: 8),
         for (final p in state.people)
           _PersonBar(

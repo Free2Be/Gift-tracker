@@ -264,6 +264,13 @@ class _PersonEditScreenState extends State<_PersonEditScreen> {
                 labelText: 'Notes', hintText: 'Sizes, likes, already has…'),
             maxLines: 3,
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Compare with the other kids'),
+            subtitle: const Text('Turn off for teachers, grandparents, etc.'),
+            value: p.compare,
+            onChanged: (v) => setState(() => p.compare = v),
+          ),
           const SizedBox(height: 16),
           const Text('Color'),
           const SizedBox(height: 8),

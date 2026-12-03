@@ -215,4 +215,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add an idea'), findsOneWidget);
   });
+
+  testWidgets('compares several kids side by side, skipping non-kids',
+      (tester) async {
+    final (state, _) = await pumpApp(tester);
+    final santa = state.givers.firstWhere((g) => g.name == 'Santa').id;
+    final parents = state.givers.firstWhere((g) => g.name == 'Mom & Dad').id;
+    await state.savePerson(Person(id: 'jack', name: 'Jack'));
+    await state.savePerson(Person(id: 'lily', name: 'Lily'));
+    await state.savePerson(Person(id: 'teach', name: 'Teacher', compare: false));
+    var n = 0;
+    Future<void> add(String kid, String giver, double price) => state.saveGift(Gift(
+        id: '${n++}', name: 'g$n', year: 2026, recipientId: kid, giverId: giver,
+        price: price, status: GiftStatus.received));
+    await add('emma', santa, 40);
+    await add('emma', santa, 20);
+    await add('emma', parents, 30);
+    await add('jack', santa, 25);
+    await add('lily', parents, 10);
+    await add('teach', parents, 15);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Totals'));
+    await tester.pumpAndSettle();
+    expect(find.text('Compare kids'), findsOneWidget);
+    expect(find.text('Heads up: gift counts differ by 2 between kids.'),
+        findsOneWidget);
+    final table = find.byType(Table);
+    expect(find.descendant(of: table, matching: find.text('Emma')), findsOneWidget);
+    expect(find.descendant(of: table, matching: find.text('Jack')), findsOneWidget);
+    expect(find.descendant(of: table, matching: find.text('Lily')), findsOneWidget);
+    expect(find.descendant(of: table, matching: find.text('Teacher')), findsNothing);
+    expect(find.descendant(of: table, matching: find.text('From Santa')), findsOneWidget);
+    expect(find.descendant(of: table, matching: find.text(r'$90.00')), findsOneWidget);
+    expect(state.stats.forRecipient('emma').countByGiver[santa], 2);
+  });
 }
